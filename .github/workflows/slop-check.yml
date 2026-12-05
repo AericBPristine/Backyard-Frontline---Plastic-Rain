@@ -15,7 +15,7 @@ on:
 
 jobs:
   defender:
-    uses: DocFoxHound/slop-build/.github/workflows/check.yml@f67f31370f78ab7d076ef9448271dc574e0c875a
+    uses: DocFoxHound/slop-build/.github/workflows/check.yml@v1
     permissions:
       contents: read
       id-token: write
