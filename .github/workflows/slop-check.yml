@@ -1,18 +1,25 @@
-name: Slop Check
+name: Slop Check for Windows beta
+
 on:
-  release:
-    types: [published]
+  push:
+    branches:
+      - slaporslop/windows-beta
+    paths:
+      - .github/workflows/slop-check.yml
   workflow_dispatch:
     inputs:
       tag:
-        description: The release tag to check
+        description: GitHub release tag to scan
+        required: true
+        default: v0.1.1
+
 jobs:
-  check:
-    uses: DocFoxHound/slop-build/.github/workflows/check.yml@v1
+  defender:
+    uses: DocFoxHound/slop-build/.github/workflows/check.yml@f67f31370f78ab7d076ef9448271dc574e0c875a
     permissions:
       contents: read
       id-token: write
     with:
-      tag: ${{ inputs.tag }}
-      app: backyard-frontline
-      slop-url: https://slop.188-68-41-241.sslip.io
+      app: backyard-frontline-plastic-rain
+      slop-url: https://slaporslop.games
+      tag: ${{ inputs.tag || 'v0.1.1' }}
