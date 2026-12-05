@@ -1,0 +1,71 @@
+name: Build signed Windows beta
+
+on:
+  push:
+    tags:
+      - "v0.1.1"
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  windows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out the tagged game source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install Godot 4.5.1 and its Windows release template
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot_dir="$RUNNER_TEMP/godot"
+          mkdir -p "$godot_dir" "$HOME/.local/share/godot/export_templates/4.5.1.stable"
+          cd "$godot_dir"
+          base_url=https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable
+          curl --fail --silent --show-error --location --retry 3 "$base_url/Godot_v4.5.1-stable_linux.x86_64.zip" -o editor.zip
+          curl --fail --silent --show-error --location --retry 3 "$base_url/Godot_v4.5.1-stable_export_templates.tpz" -o templates.tpz
+          sha256sum --check <<'SHA256'
+          02ec53d1cc7dbb9cc6355393c61b9ab43d1244751a124f10248a4802830788cd  editor.zip
+          1998af37f1387684e2c211cdb483daf492fc64dc6b12096bddcdca25b6910c86  templates.tpz
+          SHA256
+          unzip -qj editor.zip Godot_v4.5.1-stable_linux.x86_64 -d "$godot_dir"
+          chmod +x "$godot_dir/Godot_v4.5.1-stable_linux.x86_64"
+          mv "$godot_dir/Godot_v4.5.1-stable_linux.x86_64" "$godot_dir/godot"
+          unzip -qj templates.tpz templates/windows_release_x86_64.exe -d "$HOME/.local/share/godot/export_templates/4.5.1.stable"
+
+      - name: Package the game and its notices
+        shell: bash
+        run: |
+          set -euo pipefail
+          stage="$RUNNER_TEMP/backyard-frontline"
+          godot="$RUNNER_TEMP/godot/godot"
+          mkdir -p "$stage/third_party" "$GITHUB_WORKSPACE/dist"
+          "$godot" --headless --path "$GITHUB_WORKSPACE" --import
+          "$godot" --headless --path "$GITHUB_WORKSPACE" --export-release "Windows Desktop" "$stage/BackyardFrontline.exe"
+          file "$stage/BackyardFrontline.exe" | grep -F 'PE32+ executable'
+          cp LICENSE "$stage/"
+          cp -R third_party/godot "$stage/third_party/"
+          cp art/effects/distant_impact_credits.txt "$stage/third_party/"
+          archive="$GITHUB_WORKSPACE/dist/backyard-frontline-${GITHUB_REF_NAME#v}-windows.zip"
+          (cd "$stage" && zip -q -r "$archive" .)
+          unzip -t "$archive"
+
+      - name: Attest the Windows ZIP built from this tag
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: dist/backyard-frontline-*.zip
+
+      - name: Attach the attested ZIP to the GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "$GITHUB_REF_NAME" "dist/backyard-frontline-${GITHUB_REF_NAME#v}-windows.zip" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Backyard Frontline: Plastic Rain ${GITHUB_REF_NAME#v}" \
+            --notes "Windows beta built and attested from the original 0.1.0 gameplay source. Defend the Green outpost across five waves, scout with the forward observer, or follow a mortar round over the ridge."
